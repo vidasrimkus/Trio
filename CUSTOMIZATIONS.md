@@ -550,3 +550,23 @@ Correlated success also returns `active_hash` in the existing Nightscout form. L
 restore confirmation so an immediate undo does not wait for Nightscout profile upload. Trio still checks this
 hash against its current schedule; manual changes or unit switches can reject a stale confirmation. This is
 not the deferred exact remote hash protocol.
+
+## 13. "Later" carbs on the bolus screen (branch `feature/later-carbs`)
+
+The family's practice: with a meal, add 5, 10 or 15 g that start counting ~70 min later (fat/protein absorption).
+Upstream FPU conversion cannot produce 5 g: `processFPU` drops anything under 10 g (`minPerEntry`, upstream PR #951),
+and it needs fat grams back-calculated (×0.45 at factor 0.5). Upstream FPU logic is **not** changed.
+
+- Treatments screen, carbs section, after Fat/Protein, always shown: `Vėliau +<delay> min  [ — | 5 | 10 | 15 ] g`
+  (`TreatmentsRootView.laterCarbsRow`). `—` by default; `<delay>` is the FPU delay setting (clamped as in `processFPU`).
+- On save (`TreatmentsStateModel.saveMeal`): the meal entry gets an `fpuID` when fat, protein **or** later carbs are set;
+  then `CarbsStorage.storeLaterCarbs` batch-inserts one entry exactly like an FPU equivalent: `isFPU = true`, the meal's
+  `fpuID`, carbs only, date = meal date + delay. Later carbs alone (no carbs/fat) are allowed: the meal entry is 0 g.
+- Effects: bolus recommendation unchanged (uses current carbs only); the algorithm ignores the entry until its time
+  (`MealTotal.swift`, `treatmentTime <= now`). Trio chart: brown FPU dot; deleting the meal deletes it; excluded from
+  carb statistics; not sent to Health/Tidepool (as FPU).
+- Interfaces: Nightscout gets it through the existing FPU upload (`Carb Correction` with grams) — xDrip, LoopFollow,
+  t1d-monitor see ordinary carbs. **No change needed in LoopFollow or t1d-monitor.**
+- Known limit: editing the meal in History (carbs only, no fat/protein) does not move or remove the later entry;
+  delete and re-enter instead.
+- Tests: `CarbsStorageTests.testMakeLaterCarbsEntry`, `testStoreLaterCarbsLinkedToMeal`, `testStoreLaterCarbsZeroIsNoOp`.

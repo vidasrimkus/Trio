@@ -236,6 +236,22 @@ extension Treatments {
             }
         }
 
+        /// [vidas] CUSTOMIZATIONS §13: carbs that start counting after the FPU delay — none / 5 / 10 / 15 g.
+        @ViewBuilder private func laterCarbsRow() -> some View {
+            HStack {
+                Text(verbatim: "Vėliau +\(state.laterCarbsDelay) min")
+                Spacer()
+                Picker(selection: $state.laterCarbs) {
+                    ForEach(Treatments.StateModel.laterCarbsOptions, id: \.self) { grams in
+                        Text(verbatim: grams == 0 ? "—" : "\(grams)").tag(grams)
+                    }
+                } label: { EmptyView() }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 190)
+                Text(verbatim: "g").foregroundStyle(.secondary)
+            }
+        }
+
         /// Own view for Reduced Bolus / Super Bolus toggles, the recommendation readout and the Bolus field
         @ViewBuilder private var bolusSection: some View {
             if state.fattyMeals || state.sweetMeals {
@@ -380,6 +396,8 @@ extension Treatments {
                                         .transition(.opacity)
                                     }
                                 }
+
+                                laterCarbsRow() // [vidas] CUSTOMIZATIONS §13
 
                                 // Time
                                 HStack {
@@ -715,7 +733,7 @@ extension Treatments {
 
             let hasInsulin = state.amount > 0
             let hasCarbs = state.carbs > 0
-            let hasFatOrProtein = state.fat > 0 || state.protein > 0
+            let hasFatOrProtein = state.fat > 0 || state.protein > 0 || state.laterCarbs > 0 // [vidas] §13
             let bolusString = state.externalInsulin ? String(localized: "External Insulin") : String(localized: "Enact Bolus")
 
             // Note: when a pump bolus is in progress, the row is rendered by `bolusInProgressView`

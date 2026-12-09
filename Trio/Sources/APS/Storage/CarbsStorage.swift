@@ -20,6 +20,11 @@ protocol CarbsStorage {
     func getFPUsNotYetUploadedToNightscout() async throws -> [NightscoutTreatment]
     func getCarbsNotYetUploadedToHealth() async throws -> [CarbsEntry]
     func getCarbsNotYetUploadedToTidepool() async throws -> [CarbsEntry]
+    /// [vidas] CUSTOMIZATIONS §13: minutes after the meal at which "later" carbs start (the FPU delay setting).
+    var laterCarbsDelayMinutes: Decimal { get }
+    /// [vidas] CUSTOMIZATIONS §13: stores one carb-equivalent (FPU) entry of `grams` at `mealDate` + the FPU delay,
+    /// linked to the meal by `fpuID`, so it is drawn, deleted, uploaded and kept out of statistics like an FPU entry.
+    func storeLaterCarbs(_ grams: Decimal, mealDate: Date, createdAt: Date, fpuID: String) async
 }
 
 final class BaseCarbsStorage: CarbsStorage, Injectable {
@@ -311,6 +316,46 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
                 print(error.localizedDescription)
             }
         }
+    }
+
+    // MARK: - [vidas] Later carbs (CUSTOMIZATIONS §13)
+
+    var laterCarbsDelayMinutes: Decimal {
+        settings.settings.delay.clamp(to: settingsProvider.settings.delay)
+    }
+
+    func storeLaterCarbs(_ grams: Decimal, mealDate: Date, createdAt: Date, fpuID: String) async {
+        guard grams > 0 else { return }
+        let entry = Self.makeLaterCarbsEntry(
+            grams: grams,
+            mealDate: mealDate,
+            createdAt: createdAt,
+            delayMinutes: laterCarbsDelayMinutes,
+            fpuID: fpuID
+        )
+        await saveFPUToCoreDataAsBatchInsert(entries: [entry], areFetchedFromRemote: false)
+    }
+
+    /// Pure builder: the same shape as an entry from `processFPU` (carbs only, `isFPU`, shared `fpuID`).
+    static func makeLaterCarbsEntry(
+        grams: Decimal,
+        mealDate: Date,
+        createdAt: Date,
+        delayMinutes: Decimal,
+        fpuID: String
+    ) -> CarbsEntry {
+        CarbsEntry(
+            id: UUID().uuidString,
+            createdAt: createdAt,
+            actualDate: mealDate.addingTimeInterval(TimeInterval(delayMinutes * 60)),
+            carbs: grams,
+            fat: 0,
+            protein: 0,
+            note: nil,
+            enteredBy: CarbsEntry.local,
+            isFPU: true,
+            fpuID: fpuID
+        )
     }
 
     private func saveFPUToCoreDataAsBatchInsert(entries: [CarbsEntry], areFetchedFromRemote: Bool) async {

@@ -440,4 +440,87 @@ import Testing
             "All entries should share the same fpuID"
         )
     }
+
+    // MARK: - [vidas] Later carbs (CUSTOMIZATIONS §13)
+
+    @Test("Later carbs entry: meal date + delay, FPU shape, shared fpuID") func testMakeLaterCarbsEntry() {
+        let mealDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let fpuID = UUID().uuidString
+        let entry = BaseCarbsStorage.makeLaterCarbsEntry(
+            grams: 5,
+            mealDate: mealDate,
+            createdAt: mealDate,
+            delayMinutes: 70,
+            fpuID: fpuID
+        )
+        #expect(entry.actualDate == mealDate.addingTimeInterval(70 * 60))
+        #expect(entry.carbs == 5)
+        #expect(entry.fat == 0)
+        #expect(entry.protein == 0)
+        #expect(entry.isFPU == true)
+        #expect(entry.fpuID == fpuID)
+    }
+
+    @Test("Later carbs below the FPU 10 g minimum are stored, linked to the meal, deleted with it")
+    func testStoreLaterCarbsLinkedToMeal() async throws {
+        let fpuID = UUID().uuidString
+        let mealDate = Date(timeIntervalSince1970: 1_700_100_000)
+        let meal = CarbsEntry(
+            id: UUID().uuidString,
+            createdAt: mealDate,
+            actualDate: mealDate,
+            carbs: 30,
+            fat: 0,
+            protein: 0,
+            note: "Later carbs test",
+            enteredBy: "Test",
+            isFPU: false,
+            fpuID: fpuID
+        )
+
+        try await storage.storeCarbs([meal], areFetchedFromRemote: false)
+        await storage.storeLaterCarbs(5, mealDate: mealDate, createdAt: mealDate, fpuID: fpuID)
+
+        let stored = try await coreDataStack.fetchEntitiesAsync(
+            ofType: CarbEntryStored.self,
+            onContext: testContext,
+            predicate: NSPredicate(format: "fpuID == %@", fpuID),
+            key: "date",
+            ascending: true
+        ) as? [CarbEntryStored]
+        guard let stored else { throw TestError("Failed to fetch entries for fpuID") }
+
+        #expect(stored.count == 2, "Meal plus one later entry")
+        let parent = stored.first(where: { $0.isFPU == false })
+        let later = stored.first(where: { $0.isFPU == true })
+        #expect(parent?.carbs == 30)
+        #expect(later?.carbs == 5)
+        let delay = NSDecimalNumber(decimal: storage.laterCarbsDelayMinutes).doubleValue
+        #expect(later?.date == mealDate.addingTimeInterval(delay * 60))
+
+        guard let parentID = parent?.objectID else { throw TestError("No parent entry") }
+        await storage.deleteCarbsEntryStored(parentID)
+
+        let remaining = try await coreDataStack.fetchEntitiesAsync(
+            ofType: CarbEntryStored.self,
+            onContext: testContext,
+            predicate: NSPredicate(format: "fpuID == %@", fpuID),
+            key: "date",
+            ascending: true
+        ) as? [CarbEntryStored]
+        #expect(remaining?.isEmpty == true, "Deleting the meal deletes the later entry too")
+    }
+
+    @Test("Zero later carbs store nothing") func testStoreLaterCarbsZeroIsNoOp() async throws {
+        let fpuID = UUID().uuidString
+        await storage.storeLaterCarbs(0, mealDate: Date(), createdAt: Date(), fpuID: fpuID)
+        let stored = try await coreDataStack.fetchEntitiesAsync(
+            ofType: CarbEntryStored.self,
+            onContext: testContext,
+            predicate: NSPredicate(format: "fpuID == %@", fpuID),
+            key: "date",
+            ascending: true
+        ) as? [CarbEntryStored]
+        #expect(stored?.isEmpty == true)
+    }
 }
