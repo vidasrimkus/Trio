@@ -20,6 +20,14 @@ protocol CarbsStorage {
     func getFPUsNotYetUploadedToNightscout() async throws -> [NightscoutTreatment]
     func getCarbsNotYetUploadedToHealth() async throws -> [CarbsEntry]
     func getCarbsNotYetUploadedToTidepool() async throws -> [CarbsEntry]
+    /// [vidas] CUSTOMIZATIONS §13: minutes after the meal at which "later" carbs start (the FPU delay setting).
+    var laterCarbsDelayMinutes: Decimal { get }
+    /// [vidas] CUSTOMIZATIONS §13: stores one carb-equivalent (FPU) entry of `grams` at `mealDate` + the FPU delay,
+    /// linked to the meal by `fpuID`, so it is drawn, deleted, uploaded and kept out of statistics like an FPU entry.
+    func storeLaterCarbs(_ grams: Decimal, mealDate: Date, createdAt: Date, fpuID: String) async
+    /// [vidas] CUSTOMIZATIONS §13: grams of later carbs linked to the meal entry `objectID` (0 if none),
+    /// so editing the meal in History can recreate them.
+    func laterCarbsGrams(linkedTo objectID: NSManagedObjectID) async -> Decimal
 }
 
 final class BaseCarbsStorage: CarbsStorage, Injectable {
@@ -313,6 +321,70 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         }
     }
 
+    // MARK: - [vidas] Later carbs (CUSTOMIZATIONS §13)
+
+    /// Note on the later entry: tells it apart from fat/protein equivalents (History edit) and shows in Nightscout.
+    static let laterCarbsNote = "Vėliau"
+    /// The later entry sits 1 min after the first fat/protein equivalent: Nightscout upserts treatments on
+    /// `created_at` + `eventType`, so two `Carb Correction`s at the same instant would overwrite each other.
+    static let laterCarbsOffset: TimeInterval = 60
+
+    var laterCarbsDelayMinutes: Decimal {
+        settings.settings.delay.clamp(to: settingsProvider.settings.delay)
+    }
+
+    func storeLaterCarbs(_ grams: Decimal, mealDate: Date, createdAt: Date, fpuID: String) async {
+        guard grams > 0 else { return }
+        let entry = Self.makeLaterCarbsEntry(
+            grams: grams,
+            mealDate: mealDate,
+            createdAt: createdAt,
+            delayMinutes: laterCarbsDelayMinutes,
+            fpuID: fpuID
+        )
+        await saveFPUToCoreDataAsBatchInsert(entries: [entry], areFetchedFromRemote: false)
+    }
+
+    /// Pure builder: the same shape as an entry from `processFPU` (carbs only, `isFPU`, shared `fpuID`).
+    static func makeLaterCarbsEntry(
+        grams: Decimal,
+        mealDate: Date,
+        createdAt: Date,
+        delayMinutes: Decimal,
+        fpuID: String
+    ) -> CarbsEntry {
+        CarbsEntry(
+            id: UUID().uuidString,
+            createdAt: createdAt,
+            actualDate: mealDate.addingTimeInterval(TimeInterval(delayMinutes * 60) + laterCarbsOffset),
+            carbs: grams,
+            fat: 0,
+            protein: 0,
+            note: laterCarbsNote,
+            enteredBy: CarbsEntry.local,
+            isFPU: true,
+            fpuID: fpuID
+        )
+    }
+
+    func laterCarbsGrams(linkedTo objectID: NSManagedObjectID) async -> Decimal {
+        let context = makeContext()
+        context.name = "laterCarbsGrams"
+        return await context.perform {
+            guard let entry = try? context.existingObject(with: objectID) as? CarbEntryStored,
+                  let fpuID = entry.fpuID
+            else { return 0 }
+            let request = CarbEntryStored.fetchRequest()
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                NSPredicate(format: "fpuID == %@", fpuID as CVarArg),
+                NSPredicate(format: "isFPU == YES"),
+                NSPredicate(format: "note == %@", Self.laterCarbsNote)
+            ])
+            let grams = ((try? context.fetch(request)) ?? []).reduce(0.0) { $0 + $1.carbs }
+            return Decimal(grams)
+        }
+    }
+
     private func saveFPUToCoreDataAsBatchInsert(entries: [CarbsEntry], areFetchedFromRemote: Bool) async {
         let commonFPUID = UUID(
             uuidString: entries.first?.fpuID ?? UUID()
@@ -327,6 +399,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
             }
             carbEntry.date = entry.actualDate
             carbEntry.carbs = Double(truncating: NSDecimalNumber(decimal: entry.carbs))
+            carbEntry.note = entry.note // [vidas] §13: nil for fat/protein equivalents; marks later carbs
             carbEntry.id = UUID.init(uuidString: entryId)
             carbEntry.fpuID = commonFPUID
             carbEntry.isFPU = true

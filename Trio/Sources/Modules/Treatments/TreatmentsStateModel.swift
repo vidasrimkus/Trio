@@ -96,6 +96,10 @@ extension Treatments {
         var fat: Decimal = 0
         var protein: Decimal = 0
         var note: String = ""
+        /// [vidas] CUSTOMIZATIONS §13: carbs that start counting `laterCarbsDelay` minutes after the meal (0 = none).
+        var laterCarbs: Decimal = 0
+        var laterCarbsDelay: Decimal = 60
+        static let laterCarbsOptions: [Decimal] = [0, 5, 10, 15]
 
         var date = Date()
         let defaultDate = Date()
@@ -368,6 +372,7 @@ extension Treatments {
             maxFat = settings.settings.maxFat
             maxProtein = settings.settings.maxProtein
             useFPUconversion = settingsManager.settings.useFPUconversion
+            laterCarbsDelay = carbsStorage.laterCarbsDelayMinutes // [vidas] CUSTOMIZATIONS §13
             isSmoothingEnabled = settingsManager.settings.smoothGlucose
             glucoseColorScheme = settingsManager.settings.glucoseColorScheme
         }
@@ -503,8 +508,9 @@ extension Treatments {
                 let isCarbsPresent = carbs > 0
                 let isFatPresent = fat > 0
                 let isProteinPresent = protein > 0
+                let isLaterCarbsPresent = laterCarbs > 0 // [vidas] CUSTOMIZATIONS §13
 
-                if isCarbsPresent || isFatPresent || isProteinPresent {
+                if isCarbsPresent || isFatPresent || isProteinPresent || isLaterCarbsPresent {
                     await saveMeal()
                 }
 
@@ -695,7 +701,7 @@ extension Treatments {
 
         func saveMeal() async {
             do {
-                guard carbs > 0 || fat > 0 || protein > 0 else { return }
+                guard carbs > 0 || fat > 0 || protein > 0 || laterCarbs > 0 else { return } // [vidas] §13: laterCarbs
 
                 await MainActor.run {
                     self.carbs = min(self.carbs, self.maxCarbs)
@@ -704,6 +710,8 @@ extension Treatments {
                     self.id_ = UUID().uuidString
                 }
 
+                // [vidas] CUSTOMIZATIONS §13: later carbs share the meal's fpuID, like FPU entries
+                let fpuID: String? = fat > 0 || protein > 0 || laterCarbs > 0 ? UUID().uuidString : nil
                 let carbsToStore = [CarbsEntry(
                     id: id_,
                     createdAt: now,
@@ -714,9 +722,14 @@ extension Treatments {
                     note: note,
                     enteredBy: CarbsEntry.local,
                     isFPU: false,
-                    fpuID: fat > 0 || protein > 0 ? UUID().uuidString : nil
+                    fpuID: fpuID
                 )]
                 try await carbsStorage.storeCarbs(carbsToStore, areFetchedFromRemote: false)
+
+                // [vidas] CUSTOMIZATIONS §13
+                if laterCarbs > 0, let fpuID {
+                    await carbsStorage.storeLaterCarbs(laterCarbs, mealDate: date, createdAt: now, fpuID: fpuID)
+                }
 
                 // only perform determine basal sync if the user doesn't use the pump bolus, otherwise the enact bolus func in the APSManger does a sync
                 if amount <= 0 {
