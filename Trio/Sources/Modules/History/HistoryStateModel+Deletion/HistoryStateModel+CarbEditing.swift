@@ -24,6 +24,8 @@ extension History.StateModel {
             do {
                 // Get original date from entry to re-create the entry later with the updated values and the same date
                 guard let originalEntry = await getOriginalEntryValues(treatmentObjectID) else { return }
+                // [vidas] CUSTOMIZATIONS §13: deleting the meal deletes its later carbs; keep them to recreate
+                let laterCarbs = await carbsStorage.laterCarbsGrams(linkedTo: treatmentObjectID)
 
                 // Deletion logic for carb and FPU entries
                 try await deleteOldEntries(
@@ -40,7 +42,8 @@ extension History.StateModel {
                     newCarbs: newCarbs,
                     newFat: newFat,
                     newProtein: newProtein,
-                    newNote: newNote
+                    newNote: newNote,
+                    laterCarbs: laterCarbs
                 )
 
                 await syncWithServices()
@@ -59,8 +62,10 @@ extension History.StateModel {
         newCarbs: Decimal,
         newFat: Decimal,
         newProtein: Decimal,
-        newNote: String
+        newNote: String,
+        laterCarbs: Decimal = 0 // [vidas] CUSTOMIZATIONS §13
     ) async throws {
+        let fpuID: String? = newFat > 0 || newProtein > 0 || laterCarbs > 0 ? UUID().uuidString : nil
         let newEntry = CarbsEntry(
             id: UUID().uuidString,
             createdAt: Date(),
@@ -71,11 +76,16 @@ extension History.StateModel {
             note: newNote,
             enteredBy: CarbsEntry.local,
             isFPU: false,
-            fpuID: newFat > 0 || newProtein > 0 ? UUID().uuidString : nil
+            fpuID: fpuID
         )
 
         // Handles internally whether to create fake carbs or not based on whether fat > 0 or protein > 0
         try await carbsStorage.storeCarbs([newEntry], areFetchedFromRemote: false)
+
+        // [vidas] CUSTOMIZATIONS §13: later carbs follow the edited meal time
+        if laterCarbs > 0, let fpuID {
+            await carbsStorage.storeLaterCarbs(laterCarbs, mealDate: originalDate, createdAt: Date(), fpuID: fpuID)
+        }
     }
 
     /// Deletes the old carb/ FPU entries and creates new ones with updated values

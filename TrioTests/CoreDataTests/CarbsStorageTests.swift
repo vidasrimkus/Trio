@@ -453,7 +453,8 @@ import Testing
             delayMinutes: 70,
             fpuID: fpuID
         )
-        #expect(entry.actualDate == mealDate.addingTimeInterval(70 * 60))
+        #expect(entry.actualDate == mealDate.addingTimeInterval(70 * 60 + 60), "delay + 1 min Nightscout offset")
+        #expect(entry.note == BaseCarbsStorage.laterCarbsNote)
         #expect(entry.carbs == 5)
         #expect(entry.fat == 0)
         #expect(entry.protein == 0)
@@ -495,8 +496,9 @@ import Testing
         let later = stored.first(where: { $0.isFPU == true })
         #expect(parent?.carbs == 30)
         #expect(later?.carbs == 5)
-        let delay = NSDecimalNumber(decimal: storage.laterCarbsDelayMinutes).doubleValue
-        #expect(later?.date == mealDate.addingTimeInterval(delay * 60))
+        // default FPU delay 60 min + 1 min offset
+        #expect(later?.date == mealDate.addingTimeInterval(61 * 60))
+        #expect(later?.note == BaseCarbsStorage.laterCarbsNote)
 
         guard let parentID = parent?.objectID else { throw TestError("No parent entry") }
         await storage.deleteCarbsEntryStored(parentID)
@@ -522,5 +524,44 @@ import Testing
             ascending: true
         ) as? [CarbEntryStored]
         #expect(stored?.isEmpty == true)
+    }
+
+    @Test("laterCarbsGrams finds only the later entry, not fat/protein equivalents")
+    func testLaterCarbsGramsIgnoresFatProteinEquivalents() async throws {
+        let fpuID = UUID().uuidString
+        let mealDate = Date(timeIntervalSince1970: 1_700_200_000)
+        let meal = CarbsEntry(
+            id: UUID().uuidString,
+            createdAt: mealDate,
+            actualDate: mealDate,
+            carbs: 30,
+            fat: 50,
+            protein: 100,
+            note: "Later + FPU test",
+            enteredBy: "Test",
+            isFPU: false,
+            fpuID: fpuID
+        )
+        try await storage.storeCarbs([meal], areFetchedFromRemote: false)
+        await storage.storeLaterCarbs(10, mealDate: mealDate, createdAt: mealDate, fpuID: fpuID)
+
+        let stored = try await coreDataStack.fetchEntitiesAsync(
+            ofType: CarbEntryStored.self,
+            onContext: testContext,
+            predicate: NSPredicate(format: "fpuID == %@", fpuID),
+            key: "date",
+            ascending: true
+        ) as? [CarbEntryStored]
+        guard let stored, let parentID = stored.first(where: { $0.isFPU == false })?.objectID else {
+            throw TestError("No parent entry")
+        }
+        #expect(stored.filter { $0.isFPU }.count == 3, "Two fat/protein equivalents plus the later entry")
+
+        let fpuDates = stored.filter { $0.isFPU && $0.note == nil }.compactMap(\.date)
+        let laterDate = stored.first(where: { $0.note == BaseCarbsStorage.laterCarbsNote })?.date
+        #expect(laterDate != nil && !fpuDates.contains(laterDate!), "No two carb entries at the same instant")
+
+        let grams = await storage.laterCarbsGrams(linkedTo: parentID)
+        #expect(grams == 10)
     }
 }
