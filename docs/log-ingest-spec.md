@@ -5,7 +5,7 @@ The server side is built in `t1d-monitor` against this document. If anything her
 
 ## 1. What the phone sends
 
-Trio runs on the child's phone. After every loop cycle (≈ 5 min; fallback: after every glucose store) it reads
+Trio runs on the loop phone. After every loop cycle (≈ 5 min; fallback: after every glucose store) it reads
 the **new bytes** of two log files and POSTs them. Off by default; enabled in Trio → Settings → Support &
 Community → Log Shipper (URL + Bearer token, both kept in the iOS Keychain).
 
@@ -122,7 +122,7 @@ Semantics:
 | `413` | any | Batch limit halves (1 MB → … → 64 KB floor), retry next cycle. Answer 413 when the raw body or the inflated JSON exceeds the limits in §4. |
 | `429`, `5xx`, anything else | optional `Retry-After: <seconds>` | Backoff 5 → 10 → 20 → 40 → 60 min (or `Retry-After`, capped at 3600). Nothing is lost: the log files are the buffer. |
 
-Always answer JSON on 200. On error a plain body is fine. The phone never shows an error to the child; status is
+Always answer JSON on 200. On error a plain body is fine. The phone never shows an error to the user; status is
 visible only in the Log Shipper screen.
 
 ### 2.3 Delivery guarantees and deduplication
@@ -156,7 +156,7 @@ dump (`Data: <hex>`, `Receiving data: <hex>`, `Encoded data: <hex>`, `decrypt da
 batches lets the second batch's first packets through; acceptable for our own server.
 
 Not redacted (needed for diagnostics): Nightscout host in URL errors, Dana `deviceName`/`bleIdentifier`, glucose and doses.
-The content is the child's health data — treat the whole store as sensitive (§5).
+The content is personal health data — treat the whole store as sensitive (§5).
 
 ## 4. Limits the server enforces
 

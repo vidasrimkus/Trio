@@ -63,7 +63,7 @@ extension TrioRemoteControl {
             guard RemoteTherapyBackup.replace(raw, file: file, storage: storage, preservePrevious: !restoring, expectedRaw: activeRaw),
                   let saved = CarbRatios(from: raw)
             else {
-                await logError("Command rejected: CR backup or file write could not be verified. Check Trio on the child's phone.", payload: payload)
+                await logError("Command rejected: CR backup or file write could not be verified. Check Trio on the loop phone.", payload: payload)
                 return
             }
             let summary = RemoteTherapySchedule.changeSummary(

@@ -2,12 +2,12 @@
 
 ## What this repo is
 
-A fork of nightscout/Trio. **It is the insulin-dosing app on a child's phone.** Every change can
+A fork of nightscout/Trio. **It is an insulin-dosing app in daily use.** Every change can
 change how much insulin is delivered. Read `CUSTOMIZATIONS.md` before any work.
 
 ## Binding rules
 
-1. **Never push to `main` and never run "4. Build Trio" without Vidas's explicit word.** A push to
+1. **Never push to `main` and never run "4. Build Trio" without the owner's explicit word.** A push to
    `main` is what the next build ships; a build reaches the phone through TestFlight.
 2. **Deviate from upstream as little as possible.** Change only what is strictly needed. Never change
    the algorithm or loop behaviour (`OpenAPS/`, `OpenAPSSwift/`, `APSManager` loop/enact logic,
@@ -71,13 +71,13 @@ a. Read `CUSTOMIZATIONS.md`.
 b. Fetch the nightscout/Trio release tag (`git fetch upstream --tags`).
 c. Branch `upgrade/vX.Y.Z` from `main`; `git merge vX.Y.Z`.
 d. Resolve conflicts keeping our behaviour. If upstream has substantially changed `DosingMode`,
-   `CommandPayload`, `TrioRemoteControl` or `NightscoutStatus.dosingMode`, **STOP and explain it to Vidas**
+   `CommandPayload`, `TrioRemoteControl` or `NightscoutStatus.dosingMode`, **STOP and explain it to the owner**
    before resolving anything.
 e. Check every interface listed in `CUSTOMIZATIONS.md` §3 against the merged code.
 f. Run `unit_tests.yml` on the branch, then the reviewer.
 g. Update `CUSTOMIZATIONS.md` (new base version, commits, anything that moved).
-h. **Stop before merging to `main`**; show results and wait for Vidas's word.
-i. After the build, remind Vidas: install the TestFlight build on the child's phone **during the day**,
+h. **Stop before merging to `main`**; show results and wait for the owner's word.
+i. After the build, remind the owner: install the TestFlight build on the loop phone **during the day**,
    export CSV before, and check after — pump, CGM, loop running, dosing mode. **If a Dana is in use,
    also check the pump's active basal profile (24 hourly rates) against Trio's Basal Profile, and if
    they differ run the manual procedure in `CUSTOMIZATIONS.md` §5.**

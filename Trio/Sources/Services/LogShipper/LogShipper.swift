@@ -412,7 +412,7 @@ final class BaseLogShipper: LogShipper, Injectable {
         guard config.enabled else {
             return // disabled while this shipment slept: nothing to report
         }
-        // https only: the body is the child's health data plus the token.
+        // https only: the body is health data plus the token.
         guard let url = URL(string: config.url), url.scheme?.lowercased() == "https", url.host != nil,
               !config.token.isEmpty
         else {

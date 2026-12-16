@@ -124,7 +124,7 @@ enum RemoteTherapySchedule {
     /// Exact Decimal comparison on all 48 slots; no display rounding, including in mmol/L mode.
     static func changeRejection(old: [Decimal], new: [Decimal], label: String, unit: String) -> Rejection? {
         guard old.count == 48, new.count == 48, old.allSatisfy({ $0 > 0 && !$0.isNaN }) else {
-            return .message("Cannot verify the active schedule. Check Trio on the child's phone.")
+            return .message("Cannot verify the active schedule. Check Trio on the loop phone.")
         }
         for (slot, pair) in zip(old, new).enumerated() {
             let (before, after) = pair
