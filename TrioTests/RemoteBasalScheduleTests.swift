@@ -118,14 +118,14 @@ import Testing
     // MARK: Hash and total (vectors shared with LoopFollow, see CUSTOMIZATIONS.md)
 
     @Test("Hash vectors") func hashVectors() {
-        let child = entries([(0, "0.4"), (120, "0.55"), (180, "0.55"), (300, "0.6"), (360, "0.6"), (480, "0.6"),
+        let sample = entries([(0, "0.4"), (120, "0.55"), (180, "0.55"), (300, "0.6"), (360, "0.6"), (480, "0.6"),
                              (600, "0.7"), (780, "0.4"), (1140, "0.45")])
-        #expect(R.hash(child) == "5c367b5397636149")
+        #expect(R.hash(sample) == "5c367b5397636149")
         #expect(R.hash(entries([(0, "1")])) == "946f8ef5ec7fc61e")
         #expect(R.hash(entries([(0, "0.35"), (420, "1.2"), (1320, "0.45")])) == "eabd566dccabc3e6")
         #expect(R.hash(entries([(0, "0.4"), (150, "0.5"), (300, "0.6")])) == "acff0d328fca2e73")
         // Order-independent and formatting-independent.
-        #expect(R.hash(Array(child.reversed())) == "5c367b5397636149")
+        #expect(R.hash(Array(sample.reversed())) == "5c367b5397636149")
         #expect(R.hash(entries([(0, "1.00")])) == "946f8ef5ec7fc61e")
     }
 
@@ -140,7 +140,7 @@ import Testing
         // [02:00 0.55, 03:00 0.55] == [02:00 0.55]
         #expect(R.hash(entries([(0, "0.4"), (120, "0.55"), (180, "0.55")])) == R.hash(entries([(0, "0.4"), (120, "0.55")])))
         #expect(R.hash(entries([(0, "0.4"), (120, "0.55")])) == "b692201fbdc3d38e")
-        // Trio's stored child schedule (with repeats) == the merged form LoopFollow sends.
+        // Trio's stored schedule (with repeats) == the merged form LoopFollow sends.
         let merged = entries([(0, "0.4"), (120, "0.55"), (300, "0.6"), (600, "0.7"), (780, "0.4"), (1140, "0.45")])
         #expect(R.hash(merged) == "5c367b5397636149")
         // A different schedule gives a different hash.
@@ -157,9 +157,9 @@ import Testing
     }
 
     @Test("Daily total") func dailyTotal() {
-        let child = entries([(0, "0.4"), (120, "0.55"), (180, "0.55"), (300, "0.6"), (360, "0.6"), (480, "0.6"),
+        let sample = entries([(0, "0.4"), (120, "0.55"), (180, "0.55"), (300, "0.6"), (360, "0.6"), (480, "0.6"),
                              (600, "0.7"), (780, "0.4"), (1140, "0.45")])
-        #expect(R.dailyTotal(child) == Decimal(string: "12.2")!)
+        #expect(R.dailyTotal(sample) == Decimal(string: "12.2")!)
         #expect(R.dailyTotal(entries([(0, "1")])) == 24)
     }
 
